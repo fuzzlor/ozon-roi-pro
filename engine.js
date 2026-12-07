@@ -5,15 +5,39 @@ function unit(a){
  const discount=a.price*a.discount/100, real=a.price-discount, commission=a.price*a.commission/100, acquiring=a.price*a.acquiring/100, ads=a.price*a.drr/100, nominal=commission+acquiring+ads+a.logistics, credit=Math.min(discount,nominal*a.eligible/100), premium=discount-credit, actual=nominal-credit, vatBase=real+(a.premiumVat?premium:0), vat=vatBase*a.vat/(100+a.vat), payout=real+premium-actual, cost=a.cost+(a.extra||0), before=payout-cost, taxBase=before-vat, tax=Math.max(0,taxBase*a.usn/100,a.minTax?Math.max(0,real+premium-vat)*.01:0), profit=taxBase-tax;
  return {discount,real,commission,acquiring,ads,nominal,credit,premium,actual,vatBase,vat,payout,cost,before,taxBase,tax,profit};
 }
+// Ozon tariffs: flexible schedule from 2026-08-28, deferral from 2026-09-28.
+const rates={daily:[4.99,3.74],week0:[3.89,2.91],week1:[2.59,1.94],week2:[1.29,.97],standard:[0,0],deferred:[0,0],oneoff:[4.49,3.39]};
+const discounts={14:.22,28:.44,42:.70,56:1,84:1.5,112:2,168:3};
+const DAY=86400000;
+function dateAt(a,d){return new Date(Date.parse((a.startDate||'2026-12-07')+'T00:00:00Z')+(d-1)*DAY);}
+function dateLabel(a,d){return dateAt(a,d).toISOString().slice(0,10);}
+function workday(a,d){while([0,6].includes(dateAt(a,d).getUTCDay())||(a.holidays||'').split(/[,\s]+/).includes(dateLabel(a,d)))d++;return d;}
+function payoutConfig(a,selected=true){
+ const mode=a.payoutMode||'manual';
+ if(mode==='manual')return {mode,discount:0,rate:a.fee||0,reserve:0,balance:0};
+ if(!selected)return {mode:'standard',discount:0,rate:0,reserve:0,balance:0};
+ const paid=['daily','week0','week1','week2','oneoff'].includes(mode);
+ return {mode,discount:mode==='deferred'?Math.min(a.commission,discounts[a.deferralDays]||0):0,rate:paid?(a.autoFee===false?a.fee:rates[mode][a.payoutBank==='ozon'?1:0]):0,reserve:paid?(a.holdback||0)/100:0,balance:a.minimumBalance||0};
+}
+function standardDay(a,d,weeks=3,extra=0){const dow=dateAt(a,d).getUTCDay();const sunday=d+(7-dow)%7;return workday(a,sunday+3+7*weeks+extra);}
+function paymentDay(a,d,c){
+ if(c.mode==='standard')return standardDay(a,d);
+ if(c.mode==='deferred')return standardDay(a,d,3,Number(a.deferralDays||0));
+ if(c.mode==='daily')return workday(a,d+1);
+ if(/^week[012]$/.test(c.mode))return standardDay(a,d,Number(c.mode.slice(-1)));
+ return standardDay(a,d);
+}
+function reserveDay(a,d){const dt=dateAt(a,d),first=Date.UTC(dt.getUTCFullYear(),dt.getUTCMonth()+1,1);return standardDay(a,Math.round((first-Date.parse((a.startDate||'2026-12-07')+'T00:00:00Z'))/DAY)+1,0);}
 function demandAt(a,d){const v=a.dailyDemand?.[d-1];return Number.isInteger(v)&&v>=0?v:Math.floor(d*a.sales/30+1e-8)-Math.floor((d-1)*a.sales/30+1e-8);}
 function coverage(a,day,stock){if(stock<=0)return {days:0,bounded:false};let left=stock,days=0;for(let d=day+1;d<=a.horizon;d++){const q=demandAt(a,d);if(q>left)return {days:days+left/q,bounded:false};left-=q;days++;if(left===0)return {days,bounded:false};}return {days,bounded:true};}
 function simulate(a,orders,accelerate=true){
- const u=unit(a), H=a.horizon, events=[], rows=[], rejected=[], stock0=a.initialStock, investedStock=stock0*u.cost;
- let stock=stock0, transit=0, cash=a.capital, min=cash, ar=0, profit=0, sold=0, lost=0, fees=0, taxes=0, receipts=0, buys=0, oos=0, pending=[];
- let accepted=0,notBought=0,cycleSum=0,cycleUnits=0;const lots=stock0?[{qty:stock0,paid:0}]:[], buyout=Number.isFinite(a.buyout)?a.buyout:100;
+ const cfg=payoutConfig(a,accelerate), u=unit({...a,commission:a.commission-cfg.discount}), H=a.horizon, events=[], rows=[], rejected=[], stock0=a.initialStock, investedStock=stock0*u.cost;
+ let stock=stock0, transit=0, cash=a.capital-cfg.balance, min=cash, ar=0, profit=0, sold=0, lost=0, fees=0, taxes=0, receipts=0, buys=0, oos=0, pending=[];
+ let accepted=0,notBought=0,cycleSum=0,cycleUnits=0,discountSaving=0;const lots=stock0?[{qty:stock0,paid:0}]:[], buyout=Number.isFinite(a.buyout)?a.buyout:100;
  const mode=a.funding==='limited'; const due=new Map(), arrivals=new Map();
  const add=(m,d,x)=>{if(!m.has(d))m.set(d,[]);m.get(d).push(x)};
- const ordinaryDay=d=>Math.ceil(d/a.batchDays)*a.batchDays+a.delay;
+ const ordinaryDay=d=>cfg.mode==='manual'?Math.ceil(d/a.batchDays)*a.batchDays+a.delay:standardDay(a,d);
+ const quote=a.oneoffDay||1, oneoff=cfg.mode==='oneoff'?workday(a,quote+1):null;
  function receive(d){let gross=0,net=0,fee=0,reserve=0;for(const e of due.get(d)||[]){gross+=e.gross;net+=e.gross-e.fee;fee+=e.fee;reserve+=e.tax; ar-=e.gross;} due.delete(d);cash+=net-reserve;receipts+=net;taxes+=reserve;min=Math.min(min,cash);return {net,fee,reserve};}
  const byDay=new Map();orders.forEach((o,i)=>add(byDay,o.order,{...o,i}));
  for(let d=1;d<=H;d++){
@@ -23,19 +47,46 @@ function simulate(a,orders,accelerate=true){
   const demand=demandAt(a,d), fulfilled=Math.min(stock,demand);
   const s=Math.floor((accepted+fulfilled)*buyout/100+1e-8)-Math.floor(accepted*buyout/100+1e-8);accepted+=fulfilled;notBought+=fulfilled-s;stock-=s;sold+=s;lost+=demand-fulfilled;if(fulfilled<demand)oos++;
   let left=s,age=0;while(left>0&&lots.length){const lot=lots[0],q=Math.min(left,lot.qty);age+=q*(d-lot.paid);lot.qty-=q;left-=q;if(!lot.qty)lots.shift();}
-  let gross=s*u.payout, share=accelerate? a.earlyShare/100:0;
-  // When the payout would not arrive earlier, do not charge a fee.
-  const regular=ordinaryDay(d), early=d+a.earlyDelay; if(early>=regular||gross<=0)share=0;
-  if(gross>0){cycleSum+=age+s*(share*(early-d)+(1-share)*(regular-d));cycleUnits+=s;}
-  const fast=gross*share, slow=gross-fast, fee=fast*a.fee/100, taxableSaving=a.feeDeductible?Math.min(u.tax*s,Math.max(0,fee*a.usn/100)):0, tax=(u.vat+u.tax)*s-taxableSaving;
-  profit+=s*u.profit-fee+taxableSaving; fees+=fee; ar+=gross;
-  if(s>0){if(gross<=0){add(due,d,{gross,fee:0,tax});}else{if(share>0)add(due,early,{gross:fast,fee,tax:tax*share});if(share<1)add(due,regular,{gross:slow,fee:0,tax:tax*(1-share)});}}
+  const gross=s*u.payout, regular=ordinaryDay(d);
+  let pieces=[];
+  if(cfg.mode==='manual'){
+   const early=d+a.earlyDelay, share=accelerate&&early<regular&&gross>0?a.earlyShare/100:0;
+   if(share>0)pieces.push({day:early,gross:gross*share,paid:true});
+   if(share<1)pieces.push({day:regular,gross:gross*(1-share),paid:false});
+  }else if(cfg.mode==='oneoff'){
+   const paid=d<=quote&&oneoff<regular;
+   pieces.push({day:paid?oneoff:regular,gross,paid});
+  }else{
+   const day=paymentDay(a,d,cfg);
+   pieces.push({day,gross,paid:cfg.rate>0||cfg.reserve>0});
+  }
+  if(gross<=0)pieces=[{day:d,gross,paid:false}];
+  let dayFee=0,taxSaving=0;
+  if(s>0){
+   for(const part of pieces){
+    const held=part.paid?part.gross*cfg.reserve:0, transferred=part.gross-held;
+    const fee=part.paid?transferred*cfg.rate/100:0;
+    const fraction=gross>0?part.gross/gross:1;
+    const ts=a.feeDeductible?Math.min(u.tax*s*fraction,Math.max(0,fee*a.usn/100)):0;
+    const tax=(u.vat+u.tax)*s*fraction-ts;
+    const holdDay=held?Math.max(part.day,reserveDay(a,part.day)):part.day;
+    const share=part.gross>0?held/part.gross:0;
+    add(due,part.day,{gross:transferred,fee,tax:tax*(1-share)});
+    if(held)add(due,holdDay,{gross:held,fee:0,tax:tax*share,held:true});
+    dayFee+=fee;taxSaving+=ts;
+    if(gross>0)cycleSum+=s*fraction*((1-share)*(part.day-d)+share*(holdDay-d));
+   }
+   if(gross>0){cycleSum+=age;cycleUnits+=s;}
+  }
+  discountSaving+=s*a.price*cfg.discount/100;
+  profit+=s*u.profit-dayFee+taxSaving;fees+=dayFee;ar+=gross;
   const same=receive(d);received.net+=same.net;received.fee+=same.fee;received.reserve+=same.reserve;
-  rows.push({day:d, demand,fulfilled,notBought:fulfilled-s,sold:s,lost:demand-fulfilled,stock,transit,arrived,purchased,receipt:received.net,reserve:received.reserve,paidFee:received.fee,cash,ar,profit,fees});
+  rows.push({day:d, demand,fulfilled,notBought:fulfilled-s,sold:s,lost:demand-fulfilled,stock,transit,arrived,purchased,receipt:received.net,reserve:received.reserve,paidFee:received.fee,cash,ar,profit,fees,discountSaving});
  }
  for(const [day,es] of due)for(const e of es)pending.push({day,...e});
- return {u,rows,sold,lost,accepted,notBought,cycleDays:cycleUnits?cycleSum/cycleUnits:null,oos,profit,fees,taxes,receipts,buys,cash,min,ar,stock,transit,investedStock,rejected,pending,needed:Math.max(0,a.capital-min),capitalTotal:a.capital+investedStock};
+ return {u,cfg,discountSaving,minimumBalance:cfg.balance,rows,sold,lost,accepted,notBought,cycleDays:cycleUnits?cycleSum/cycleUnits:null,oos,profit,fees,taxes,receipts,buys,cash,min,ar,stock,transit,investedStock,rejected,pending,needed:Math.max(0,a.capital-min),capitalTotal:a.capital+investedStock};
 }
 function plan(a,qty,interval,lead){const out=[];for(let d=1;d<=a.horizon;d+=interval)out.push({order:d,arrival:d+lead,qty});return out;}
-const api={unit,simulate,plan,demandAt,coverage}; if(typeof module!=='undefined')module.exports=api;else root.Finance=api;
+const api={unit,simulate,plan,demandAt,coverage,rates,discounts,payoutConfig,dateLabel,standardDay,workday,paymentDay}; if(typeof module!=='undefined')module.exports=api;else root.Finance=api;
 })(globalThis);
+

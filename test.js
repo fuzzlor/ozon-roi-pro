@@ -11,3 +11,22 @@ const bought=F.simulate({...a,dailyDemand:burst,buyout:80},orders,false);assert.
 const c=F.coverage({...a,dailyDemand:Array(365).fill(10)},1,25);close(c.days,2.5);assert.equal(c.bounded,false);
 const customFlat=Array.from({length:365},(_,i)=>F.demandAt(a,i+1));const same=F.simulate({...a,dailyDemand:customFlat,buyout:100},orders,true);close(same.profit,x.profit);close(same.cash,x.cash);close(same.needed,x.needed);
 console.log('PASS: nonlinear demand, buyout, coverage, financial cycle, backwards compatibility');
+
+
+const cal={...a,startDate:'2026-08-31',payoutMode:'standard',payoutBank:'other',autoFee:true,deferralDays:'56',holdback:0,minimumBalance:0,holidays:'',horizon:90};
+assert.equal(F.dateLabel(cal,F.standardDay(cal,1)),'2026-09-30');
+assert.equal(F.dateLabel(cal,F.standardDay(cal,7)),'2026-09-30');
+assert.equal(F.dateLabel(cal,F.paymentDay({...cal,payoutMode:'week0'},1,{mode:'week0'})),'2026-09-09');
+assert.equal(F.dateLabel(cal,F.paymentDay({...cal,payoutMode:'daily'},5,{mode:'daily'})),'2026-09-07');
+assert.equal(F.dateLabel(cal,F.paymentDay({...cal,payoutMode:'deferred'},1,{mode:'deferred'})),'2026-11-25');
+assert.equal(F.dateLabel(cal,F.standardDay({...cal,holidays:'2026-09-30'},1)),'2026-10-01');
+const std=F.simulate(cal,orders), fast=F.simulate({...cal,payoutMode:'daily'},orders), defer=F.simulate({...cal,payoutMode:'deferred'},orders);
+close(std.fees,0);close(fast.fees,fast.sold*fast.u.payout*.0499);close(defer.u.commission,(cal.commission-1)*cal.price/100);
+assert.ok(defer.needed>=std.needed);assert.ok(fast.needed<=std.needed);assert.ok(defer.profit>std.profit);
+for(const scenario of [cal,{...cal,payoutMode:'daily',holdback:25,minimumBalance:100000},{...cal,payoutMode:'deferred'},{...cal,payoutMode:'oneoff',oneoffDay:10},{...cal,payoutMode:'week1',payoutBank:'ozon'}]){
+ const r=F.simulate(scenario,orders);close(r.cash,scenario.capital-r.minimumBalance-r.buys+r.receipts-r.taxes);close(r.ar,r.pending.reduce((t,e)=>t+e.gross,0));close(r.receipts+r.pending.reduce((t,e)=>t+e.gross-e.fee,0),r.sold*r.u.payout-r.fees);
+}
+assert.equal(F.payoutConfig({...cal,payoutMode:'daily',payoutBank:'ozon'}).rate,3.74);
+assert.equal(F.payoutConfig({...cal,payoutMode:'daily',autoFee:false,fee:2.35}).rate,2.35);
+assert.equal(F.payoutConfig({...cal,payoutMode:'deferred'},false).discount,0);
+console.log('PASS: calendar, all payout modes, tariffs, deferral, reserves, conservation of money');
