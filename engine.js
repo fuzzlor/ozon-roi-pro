@@ -117,7 +117,39 @@ function planDemand(a,interval=a.interval,lead=a.lead,safety=0){
  }
  return result;
 }
-const api={unit,simulate,plan,planDemand,demandAt,growthDemand,coverage,reserveDemand,rates,discounts,payoutConfig,dateLabel,standardDay,workday,paymentDay}; if(typeof module!=='undefined')module.exports=api;else root.Finance=api;
+// Rebalance only changed arrival weeks, preserving existing payment and receipt dates.
+// New weeks use the midpoint adjusted to the configured lead time.
+function replanWeeks(existing,weeks,quantities,lead){
+ const cap=1e7,changed=new Map(),newOrders=[];
+ if(weeks.length!==quantities.length)throw Error('Некорректные недели');
+ for(let i=0;i<weeks.length;i++){
+  const w=weeks[i],q=quantities[i];
+  if(!Number.isInteger(q)||q<0)throw Error('Некорректное количество на неделю');
+  const matches=existing.map((o,j)=>({o,j})).filter(({o})=>o.arrival>=w.lo&&o.arrival<=w.hi);
+  const total=matches.reduce((n,{o})=>n+o.qty,0);
+  if(q===total)continue;
+  if(!matches.length){
+   if(!q)continue;
+   const min=Math.max(w.lo,1+lead),max=Math.min(w.hi,365+lead);
+   if(min>max)throw Error('Нельзя создать поставку '+w.lo+'–'+w.hi+': срок доставки не позволяет. Измени срок в шаге 2.');
+   const arrival=Math.max(min,Math.min(max,Math.round((w.lo+w.hi)/2)));
+   for(let left=q;left>0;left-=cap)newOrders.push({order:arrival-lead,arrival,qty:Math.min(cap,left)});
+   continue;
+  }
+  // Integer largest-remainder allocation; split a rare oversized increase into valid lots.
+  const raw=matches.map(({o})=>q*o.qty/total),counts=raw.map(Math.floor);
+  let rem=q-counts.reduce((n,x)=>n+x,0);
+  const rank=raw.map((x,j)=>({j,f:x-counts[j]})).sort((a,b)=>b.f-a.f);
+  for(let j=0;j<rem;j++)counts[rank[j].j]++;
+  matches.forEach(({o,j},k)=>{
+   const n=counts[k],parts=[];
+   for(let left=n;left>0;left-=cap)parts.push({...o,qty:Math.min(cap,left)});
+   changed.set(j,parts);
+  });
+ }
+ return existing.flatMap((o,j)=>changed.has(j)?changed.get(j):[{...o}]).concat(newOrders);
+}
+const api={unit,simulate,plan,planDemand,replanWeeks,demandAt,growthDemand,coverage,reserveDemand,rates,discounts,payoutConfig,dateLabel,standardDay,workday,paymentDay}; if(typeof module!=='undefined')module.exports=api;else root.Finance=api;
 })(globalThis);
 
 

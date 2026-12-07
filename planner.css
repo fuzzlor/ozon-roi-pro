@@ -47,3 +47,6 @@ svg[data-timeline]:focus-visible{outline:2px solid #1265e6;outline-offset:-2px}
 .stock-numbers{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:8px}
 .stock-numbers small,.stock-numbers b{display:block}
 .stock-numbers b{font-size:20px;color:var(--ink)}
+
+#pCurveMessage:empty{display:none}
+#pCurveImpact{margin:12px 0;padding:10px;border:1px solid var(--line);border-radius:8px;background:#f7faff} #pCurveImpact table{font-variant-numeric:tabular-nums}

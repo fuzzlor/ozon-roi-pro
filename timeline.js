@@ -26,7 +26,7 @@ const Timeline=(()=>{
  function info(svg,d){
   const r=current?.rows[d-1],id=svg.id||svg.parentElement.id;
   if(svg.dataset.series){const series=JSON.parse(svg.dataset.series);return series.map(s=>s.name+': '+num(s.values[d],2)+(svg.dataset.unit||'')).join(' · ');}
-  if(id==='pCurve'&&svg.dataset.weeks){const w=JSON.parse(svg.dataset.weeks).find(w=>d>=w.lo&&d<=w.hi);if(w)return 'Черновик на '+date(w.lo)+' — '+date(w.hi)+': '+num(w.qty)+' шт.';}
+  if(id==='pCurve'&&svg.dataset.weeks){const w=JSON.parse(svg.dataset.weeks).find(w=>d>=w.lo&&d<=w.hi);if(w)return 'Поставки на '+date(w.lo)+' — '+date(w.hi)+': '+num(w.qty)+' шт.';}
   if(['pGantt','pVolume'].includes(id)){
    const paid=orders.filter(o=>o.order===d),arrived=orders.filter(o=>o.arrival===d);
    return 'Оплата: '+num(paid.reduce((s,o)=>s+o.qty,0))+' шт. · Приёмка по плану: '+num(arrived.reduce((s,o)=>s+o.qty,0))+' шт.';

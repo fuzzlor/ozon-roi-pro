@@ -79,3 +79,22 @@ assert.ok(lastDays.rows.every(r=>r.stock>=F.reserveDemand(supplyBase,r.day,3)));
 assert.deepEqual(F.coverage(supplyBase,28,20),{days:2,bounded:true});
 assert.deepEqual(F.coverage({...supplyBase,dailyDemand:daily([0,0,0,2])},1,0),{days:2,bounded:false});
 console.log('PASS: reserve is clipped to forecast, no false end-of-period shortage');
+
+// Weekly editing uses exactly the same calendar as the financial model.
+const weeks=[{lo:1,hi:7},{lo:8,hi:14},{lo:15,hi:21}];
+const weekly=[{order:1,arrival:3,qty:30},{order:2,arrival:5,qty:70},{order:7,arrival:8,qty:50},{order:23,arrival:24,qty:99}];
+assert.deepEqual(F.replanWeeks(weekly,weeks,[100,50,0],3),weekly);
+let edited=F.replanWeeks(weekly,weeks,[50,50,0],3);
+assert.deepEqual(edited,[{order:1,arrival:3,qty:15},{order:2,arrival:5,qty:35},{order:7,arrival:8,qty:50},{order:23,arrival:24,qty:99}]);
+assert.deepEqual(F.replanWeeks(weekly,weeks,[0,50,30],3),[{order:7,arrival:8,qty:50},{order:23,arrival:24,qty:99},{order:15,arrival:18,qty:30}]);
+assert.throws(()=>F.replanWeeks([],weeks,[20,0,0],8));
+const flatOrders=F.planDemand(supplyBase,7,0,0), reduced=F.replanWeeks(flatOrders,weeks,[0,70,70],0);
+const oldFin=F.simulate(supplyBase,flatOrders), newFin=F.simulate(supplyBase,reduced);
+assert.ok(newFin.lost>oldFin.lost);assert.ok(newFin.profit<oldFin.profit);assert.notEqual(newFin.rows[0].stock,oldFin.rows[0].stock);
+const plenty=[{order:1,arrival:1,qty:500}];
+const lowerPlenty=F.replanWeeks(plenty,weeks,[400,0,0],0);
+const s1=F.simulate(supplyBase,plenty),s2=F.simulate(supplyBase,lowerPlenty);
+assert.equal(s1.profit,s2.profit);assert.equal(s1.capitalTotal,s2.capitalTotal);assert.ok(s2.buys<s1.buys);assert.ok(s2.stock<s1.stock);
+const need1=F.simulate({...supplyBase,capital:0},plenty).needed,need2=F.simulate({...supplyBase,capital:0},lowerPlenty).needed;
+assert.ok(need2<need1);assert.ok(s2.profit/need2>s1.profit/need1);
+console.log('PASS: weekly calendar updates, date preservation, missing stock, fixed ROI vs capital-efficiency ROI');
