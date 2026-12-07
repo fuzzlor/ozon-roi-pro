@@ -72,3 +72,10 @@ for(const buyout of [0,17.3,63,100])for(const interval of [1,5,14,30])for(const 
 const large={...supplyBase,dailyDemand:Array(365).fill(1e7)};
 p=F.planDemand(large,30,0,0);assert.equal(p.length,30);assert.ok(p.every(o=>o.qty===1e7));assert.equal(F.simulate(large,p).lost,0);
 console.log('PASS: demand-driven supply, varying volume, safety, initial stock, lead, buyout and large orders');
+
+// No shortage warning due solely to the end of the forecast, including idle days.
+const lastDays=F.simulate(supplyBase,F.planDemand(supplyBase,7,0,3));
+assert.ok(lastDays.rows.every(r=>r.stock>=F.reserveDemand(supplyBase,r.day,3)));
+assert.deepEqual(F.coverage(supplyBase,28,20),{days:2,bounded:true});
+assert.deepEqual(F.coverage({...supplyBase,dailyDemand:daily([0,0,0,2])},1,0),{days:2,bounded:false});
+console.log('PASS: reserve is clipped to forecast, no false end-of-period shortage');

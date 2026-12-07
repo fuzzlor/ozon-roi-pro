@@ -31,7 +31,8 @@ function reserveDay(a,d){const dt=dateAt(a,d),first=Date.UTC(dt.getUTCFullYear()
 // Daily rate compounds from an unrounded base; round only the daily forecast.
 function growthDemand(initial,percent,days=365){if(!Number.isFinite(initial)||initial<0||initial>1e7||!Number.isFinite(percent)||percent<-100||percent>100||!Number.isInteger(days)||days<1||days>365)throw Error('Некорректный темп роста');return Array.from({length:days},(_,i)=>Math.min(1e7,Math.round(initial*Math.pow(1+percent/100,i))));}
 function demandAt(a,d){const v=a.dailyDemand?.[d-1];return Number.isInteger(v)&&v>=0?v:Math.floor(d*a.sales/30+1e-8)-Math.floor((d-1)*a.sales/30+1e-8);}
-function coverage(a,day,stock){if(stock<=0)return {days:0,bounded:false};let left=stock,days=0;for(let d=day+1;d<=a.horizon;d++){const q=demandAt(a,d);if(q>left)return {days:days+left/q,bounded:false};left-=q;days++;if(left===0)return {days,bounded:false};}return {days,bounded:true};}
+function coverage(a,day,stock){let left=Math.max(0,stock),days=0;for(let d=day+1;d<=a.horizon;d++){const q=demandAt(a,d);if(q>left)return {days:days+left/q,bounded:false};left-=q;days++;}return {days,bounded:true};}
+function reserveDemand(a,day,safety){let n=0;for(let d=day+1;d<=Math.min(a.horizon,day+safety);d++)n+=demandAt(a,d);return n;}
 function simulate(a,orders,accelerate=true){
  const cfg=payoutConfig(a,accelerate), u=unit({...a,commission:a.commission-cfg.discount}), H=a.horizon, events=[], rows=[], rejected=[], stock0=a.initialStock, investedStock=stock0*u.cost;
  let stock=stock0, transit=0, cash=a.capital-cfg.balance, min=cash, ar=0, profit=0, sold=0, lost=0, fees=0, taxes=0, receipts=0, buys=0, oos=0, pending=[];
@@ -116,7 +117,7 @@ function planDemand(a,interval=a.interval,lead=a.lead,safety=0){
  }
  return result;
 }
-const api={unit,simulate,plan,planDemand,demandAt,growthDemand,coverage,rates,discounts,payoutConfig,dateLabel,standardDay,workday,paymentDay}; if(typeof module!=='undefined')module.exports=api;else root.Finance=api;
+const api={unit,simulate,plan,planDemand,demandAt,growthDemand,coverage,reserveDemand,rates,discounts,payoutConfig,dateLabel,standardDay,workday,paymentDay}; if(typeof module!=='undefined')module.exports=api;else root.Finance=api;
 })(globalThis);
 
 
