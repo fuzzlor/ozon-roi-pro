@@ -43,3 +43,32 @@ const profile=F.growthDemand(2,10),scenario={...cal,dailyDemand:profile};
 const modeled=F.simulate(scenario,orders);
 assert.equal(modeled.rows[9].demand,profile[9]);
 console.log('PASS: compound daily growth, rounding, bounds, and simulation integration');
+
+// Demand-driven supply: varying quantities, safety, existing stock and lead time.
+const daily=(xs)=>Array.from({length:365},(_,i)=>xs[i]??0);
+const supplyBase={...cal,horizon:30,initialStock:0,funding:'unlimited',buyout:100,dailyDemand:Array(365).fill(10)};
+let p=F.planDemand(supplyBase,7,0,3);
+assert.deepEqual(p.map(o=>o.qty),[100,70,70,60]); // final 2 days already covered by reserve
+let sim=F.simulate(supplyBase,p);
+assert.equal(sim.lost,0);assert.equal(sim.stock,0);
+assert.ok(sim.rows.every(r=>r.stock>=Math.min(3,30-r.day)*10));
+const growing={...supplyBase,dailyDemand:daily(Array.from({length:30},(_,i)=>i+1))};
+p=F.planDemand(growing,7,0,3);
+assert.ok(p[1].qty>p[0].qty);
+sim=F.simulate(growing,p);assert.equal(sim.lost,0);
+assert.ok(sim.rows.every(r=>r.stock>=Array.from({length:Math.min(3,30-r.day)},(_,i)=>F.demandAt(growing,r.day+i+1)).reduce((n,x)=>n+x,0)));
+const stocked={...supplyBase,initialStock:180};p=F.planDemand(stocked,7,0,0);assert.equal(p[0].arrival,15);assert.equal(p.reduce((n,o)=>n+o.qty,0),120);
+assert.deepEqual(F.planDemand({...supplyBase,initialStock:300},7,0,3),[]);
+const leadPlan=F.planDemand(supplyBase,7,3,0);assert.equal(leadPlan[0].arrival,4);assert.equal(leadPlan[0].order,1);
+sim=F.simulate(supplyBase,leadPlan);assert.equal(sim.lost,30);assert.ok(sim.rows.slice(3).every(r=>r.lost===0));
+assert.deepEqual(F.planDemand(supplyBase,7,30,3),[]);
+assert.deepEqual(F.planDemand({...supplyBase,dailyDemand:daily([])},7,0,3),[]);
+for(const buyout of [0,17.3,63,100])for(const interval of [1,5,14,30])for(const lead of [0,3,29])for(const safety of [0,3,90]){
+ const q={...growing,buyout,initialStock:5};const plan=F.planDemand(q,interval,lead,safety);const r=F.simulate(q,plan);
+ assert.ok(r.rows.slice(lead).every(z=>z.lost===0));
+ assert.ok(r.rows.slice(lead).every(z=>z.stock>=Array.from({length:Math.min(safety,q.horizon-z.day)},(_,i)=>F.demandAt(q,z.day+i+1)).reduce((n,x)=>n+x,0)));
+ assert.ok(plan.every(o=>o.order>=1&&o.arrival===o.order+lead&&o.qty>0&&o.qty<=1e7));
+}
+const large={...supplyBase,dailyDemand:Array(365).fill(1e7)};
+p=F.planDemand(large,30,0,0);assert.equal(p.length,30);assert.ok(p.every(o=>o.qty===1e7));assert.equal(F.simulate(large,p).lost,0);
+console.log('PASS: demand-driven supply, varying volume, safety, initial stock, lead, buyout and large orders');

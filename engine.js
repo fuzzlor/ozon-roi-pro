@@ -89,7 +89,34 @@ function simulate(a,orders,accelerate=true){
  return {u,cfg,discountSaving,minimumBalance:cfg.balance,rows,sold,lost,accepted,notBought,cycleDays:cycleUnits?cycleSum/cycleUnits:null,oos,profit,fees,taxes,receipts,buys,cash,min,ar,stock,transit,investedStock,rejected,pending,needed:Math.max(0,a.capital-min),capitalTotal:a.capital+investedStock};
 }
 function plan(a,qty,interval,lead){const out=[];for(let d=1;d<=a.horizon;d+=interval)out.push({order:d,arrival:d+lead,qty});return out;}
-const api={unit,simulate,plan,demandAt,growthDemand,coverage,rates,discounts,payoutConfig,dateLabel,standardDay,workday,paymentDay}; if(typeof module!=='undefined')module.exports=api;else root.Finance=api;
+// Demand-driven replenishment. Each arrival covers demand until the next arrival
+// plus the desired end-of-day reserve, with the same immediate non-buyout return
+// and cumulative buyout rounding as simulate(). Financing is checked separately.
+function planDemand(a,interval=a.interval,lead=a.lead,safety=0){
+ const H=a.horizon,cap=1e7,buyout=Number.isFinite(a.buyout)?a.buyout:100;
+ if(!Number.isInteger(H)||H<1||H>365||!Number.isInteger(interval)||interval<1||interval>365||!Number.isInteger(lead)||lead<0||lead>365||!Number.isInteger(safety)||safety<0||safety>90)throw Error('Некорректный график поставок');
+ const q=Array.from({length:H+1},(_,d)=>d?demandAt(a,d):0),prefix=[0],result=[];
+ for(let d=1;d<=H;d++)prefix[d]=prefix[d-1]+q[d];
+ const sold=accepted=>Math.floor(accepted*buyout/100+1e-8);
+ let stock=a.initialStock,accepted=0;
+ // The first delivery cannot arrive before the lead time has elapsed.
+ for(let d=1;d<=Math.min(H,lead);d++){const fulfilled=Math.min(stock,q[d]),used=sold(accepted+fulfilled)-sold(accepted);stock-=used;accepted+=fulfilled;}
+ for(let arrival=1+lead;arrival<=H;arrival+=interval){
+  const last=Math.min(H,arrival+interval-1),baseSold=sold(accepted);let need=0,expected=accepted;
+  for(let d=arrival;d<=last;d++){
+   // Enough stock at the start of each day to accept all orders.
+   need=Math.max(need,sold(expected)-baseSold+q[d]);expected+=q[d];
+   // Enough remaining at end of day for upcoming safety days (within forecast).
+   const reserve=prefix[Math.min(H,d+safety)]-prefix[d];
+   need=Math.max(need,sold(expected)-baseSold+reserve);
+  }
+  const qty=Math.max(0,need-stock);
+  for(let left=qty;left>0;left-=cap)result.push({order:arrival-lead,arrival,qty:Math.min(cap,left)});
+  stock+=qty-(sold(expected)-baseSold);accepted=expected;
+ }
+ return result;
+}
+const api={unit,simulate,plan,planDemand,demandAt,growthDemand,coverage,rates,discounts,payoutConfig,dateLabel,standardDay,workday,paymentDay}; if(typeof module!=='undefined')module.exports=api;else root.Finance=api;
 })(globalThis);
 
 

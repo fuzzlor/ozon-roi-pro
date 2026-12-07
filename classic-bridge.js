@@ -12,7 +12,7 @@
  function save(){const a=read();S.write(a);S.put(S.classicKey,{values:a,manualPrices:[...manualPrices],prices:[0,1,2].map(i=>$('sp'+i).valueAsNumber),turns:[0,1,2].map(i=>$('sn'+i).valueAsNumber),period,chartMode});}
  render=function(){orig();save();};
  restore();render();
- $('transferPlan').onclick=()=>{const a=read(),n=Math.round(a.qty*a.turns);if(!Number.isFinite(n)||n>1e7){alert('План продаж превышает допустимый диапазон календарной модели.');return;}if(!S.put(S.planKey,n)){alert('Не удалось сохранить план в браузере. Введи спрос в календарной модели вручную.');return;}location.href='advanced.html?v=0.7';};
+ $('transferPlan').onclick=()=>{const a=read(),n=Math.round(a.qty*a.turns);if(!Number.isFinite(n)||n>1e7){alert('План продаж превышает допустимый диапазон календарной модели.');return;}if(!S.put(S.planKey,n)){alert('Не удалось сохранить план в браузере. Введи спрос в календарной модели вручную.');return;}location.href='advanced.html?v=0.8';};
  window.addEventListener('pageshow',e=>{if(e.persisted){restore();render();}});
 })();
 
