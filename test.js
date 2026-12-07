@@ -30,3 +30,16 @@ assert.equal(F.payoutConfig({...cal,payoutMode:'daily',payoutBank:'ozon'}).rate,
 assert.equal(F.payoutConfig({...cal,payoutMode:'daily',autoFee:false,fee:2.35}).rate,2.35);
 assert.equal(F.payoutConfig({...cal,payoutMode:'deferred'},false).discount,0);
 console.log('PASS: calendar, all payout modes, tariffs, deferral, reserves, conservation of money');
+
+
+// Growth is calculated from the unrounded expected daily rate, not rounded yesterday's orders.
+assert.deepEqual(F.growthDemand(2,10,10),[2,2,2,3,3,3,4,4,4,5]);
+assert.deepEqual(F.growthDemand(2,0,4),[2,2,2,2]);
+assert.deepEqual(F.growthDemand(2,-50,4),[2,1,1,0]);
+assert.equal(F.growthDemand(1e7,100,365).every(v=>v===1e7),true);
+assert.equal(F.growthDemand(0,100,365).every(v=>v===0),true);
+assert.throws(()=>F.growthDemand(2,101));
+const profile=F.growthDemand(2,10),scenario={...cal,dailyDemand:profile};
+const modeled=F.simulate(scenario,orders);
+assert.equal(modeled.rows[9].demand,profile[9]);
+console.log('PASS: compound daily growth, rounding, bounds, and simulation integration');

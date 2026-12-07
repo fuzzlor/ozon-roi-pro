@@ -42,7 +42,7 @@ function report(){
  if(!current)return;
  const r=current, safety=Number($('pSafety').value)||0, relevant=r.rows.filter(z=>z.day<a.horizon);
  const firstLow=safety?relevant.find(z=>{const c=F.coverage(a,z.day,z.stock);return !c.bounded&&c.days<safety;}):null;
- $('sStockNotice').textContent=firstLow?'Первый запас ниже желаемого: '+date(firstLow.day)+' (день '+firstLow.day+'). Осталось '+num(firstLow.stock)+' шт., хватит примерно на '+num(F.coverage(a,firstLow.day,firstLow.stock).days,1)+' дн.':safety?'В пределах доступных данных запас не опускается ниже выбранного ориентира.':'Желаемый запас не задан. Обеспеченность рассчитывается без новых поставок.';
+ $('sStockNotice').textContent=firstLow?'Первый день, когда запас ниже желаемого: '+date(firstLow.day)+' (день '+firstLow.day+'). Осталось '+num(firstLow.stock)+' шт., хватит примерно на '+num(F.coverage(a,firstLow.day,firstLow.stock).days,1)+' дн.':safety?'В пределах доступных данных запас не опускается ниже выбранного ориентира.':'Желаемый запас не задан. Обеспеченность рассчитывается без новых поставок.';
  const full=F.simulate({...a,capital:0,funding:'unlimited'},orders,true), gap=Math.max(0,full.needed-a.capital);
  const el=$('sFundingNotice');el.className=gap>0.005||r.lost?'s-alert s-warn':'s-alert s-good';
  let msg=gap>0.005?'Для оплаты всех запланированных партий не хватает '+rub(gap)+'. '+(a.funding==='limited'?'В текущем режиме пропущено партий: '+r.rejected.length+'.':'Прогноз прибыли и продаж условный: предполагается, что вся нехватка финансируется.')+' Рассмотри перенос закупки, меньшую партию, дополнительный капитал или другой график выплат.':'По заданному плану дополнительное финансирование не требуется.';
