@@ -50,3 +50,21 @@ svg[data-timeline]:focus-visible{outline:2px solid #1265e6;outline-offset:-2px}
 
 #pCurveMessage:empty{display:none}
 #pCurveImpact{margin:12px 0;padding:10px;border:1px solid var(--line);border-radius:8px;background:#f7faff} #pCurveImpact table{font-variant-numeric:tabular-nums}
+
+/* 0.10: daily capital return, using the existing planner visual language */
+.capital-panel h4{font-size:15px;margin:18px 0 7px}
+.capital-controls{align-items:flex-end}
+.capital-controls .s-views{flex:1 1 320px}
+.cap-hero{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
+.cap-hero>div{background:#edf4ff;border:1px solid #d5e4f8;border-radius:10px;padding:14px;min-width:0}
+.cap-hero>div:first-child{background:#e8f5ee;border-color:#cbe7d7}
+.cap-hero small{display:block;color:#355779}
+.cap-hero strong{display:block;font-size:clamp(22px,3vw,34px);line-height:1.2;margin:5px 0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.cap-hero>div:first-child strong{color:#19724c}
+.cap-hero>div:first-child strong.cap-negative{color:#ac3041}
+.cap-bar{height:16px;display:flex;overflow:hidden;border-radius:6px;background:#edf1f7;margin:12px 0}
+.cap-breakdown{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.cap-breakdown>div{border:1px solid var(--line);border-radius:8px;padding:9px;min-width:0}
+.cap-breakdown small,.cap-breakdown b{display:block;overflow-wrap:anywhere}
+.cap-breakdown i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}
+@media(max-width:550px){.cap-hero{grid-template-columns:1fr}.cap-breakdown{grid-template-columns:1fr}.capital-controls .s-views{flex-basis:100%}}

@@ -68,7 +68,45 @@ function metrics(){const r=current;if(!r)return;const full=F.simulate({...a,capi
  impact.innerHTML='<h3>Эффект правки недельного графика</h3>'+tbl(rows,['Показатель','До правки','Текущий план'])+(prev.profit===r.profit&&prev.capitalTotal===r.capitalTotal?'<p>ROI на стартовые вложения не изменился: прибыль и стартовые вложения остались прежними. При этом объём закупок, остатки и потребность в деньгах могут измениться.</p>':'<p>Сравнение рассчитано при одинаковых настройках спроса, расходов и выплат.</p>');
  impact.hidden=false;
  }else{impact.hidden=true;impact.innerHTML='';}}
-function draw(){updateRange();gantt();volume();curve();daily();metrics();$('pUndo').disabled=$('pCurveReset').disabled=!undo.length;$('pRedo').disabled=!redo.length;}
+let capMode='warehouse', capEnd=null, capChoice=null;
+function capitalPanel(){
+ if(!current)return;
+ const isAll=$('capPeriod').value==='all';
+ capEnd=clamp(capEnd??Math.min(30,a.horizon),1,a.horizon);
+ const to=isAll?a.horizon:capEnd,from=isAll?1:Math.max(1,to-29);
+ $('capDate').min=a.startDate;$('capDate').max=F.dateLabel(a,a.horizon);$('capDate').value=F.dateLabel(a,capEnd);$('capDateLabel').hidden=isAll;
+ $('capWarehouse').setAttribute('aria-pressed',String(capMode==='warehouse'));$('capCycle').setAttribute('aria-pressed',String(capMode==='cycle'));
+ const c=F.capitalMetrics(current,from,to),m=c[capMode],percent=n=>n==null?'—':pct(n),money=n=>n==null?'—':rub(n),days=n=>n==null?'—':num(n,1)+' дн.';
+ $('capReturn').textContent=percent(m.roi);$('capReturn').classList.toggle('cap-negative',m.roi<0);
+ $('capRange').textContent=Timeline.date(from)+' — '+Timeline.date(to)+' · '+c.days+' дн.';
+ $('capAverage').textContent=money(m.capital);$('capScope').textContent=capMode==='warehouse'?'Средняя стоимость остатков Ozon':'Средняя стоимость товара на всех этапах';
+ const cards=[['Прибыль за период',rub(c.profit),'После налогов и платы за выплаты'],['Обороты капитала',m.turnover==null?'—':num(m.turnover,2),'За выбранный период'],['Период оборота',days(m.days),'По среднему капиталу'],['Пиковый капитал',money(m.peak),'Максимум на конец дня'],['ROI проданных единиц',percent(c.unitROI),'Прибыль / себестоимость продаж'],['Продано',num(c.sold)+' шт.','Не хватило товара: '+num(c.lost)+' заказов']];
+ $('capMetrics').innerHTML=cards.map(([n,v,h])=>'<div class="p-kpi"><small>'+n+'</small><b>'+v+'</b><small>'+h+'</small></div>').join('');
+ $('capNotice').hidden=m.capital>0;$('capNotice').textContent='Средний остаток капитала на конец дня равен нулю. Доходность и оборачиваемость не определены; попробуй полный цикл или другой период.';
+ const parts=[['На складе Ozon',c.stock,'#387bd8'],['Товар в пути',c.transit,'#a68bc7'],['В ожидании выплат',c.payout,'#d6a34a']];
+ $('capStructure').innerHTML='<div class="cap-bar" aria-hidden="true">'+parts.map(([n,v,color])=>'<span style="background:'+color+';width:'+(c.total?v/c.total*100:0)+'%"></span>').join('')+'</div><div class="cap-breakdown">'+parts.map(([n,v,color])=>'<div><small><i style="background:'+color+'"></i>'+n+'</small><b>'+rub(v)+'</b><small>'+ (c.total?num(v/c.total*100,1):'0')+'%</small></div>').join('')+'</div>';
+ const r=current.rows.slice(from-1,to),chart=$('capChart'),H=230,bottom=198,xx=d=>L+(d-from+.5)/(to-from+1)*P,max=Math.max(1,m.capital,...r.map(z=>z.totalCapital))*1.12,yy=v=>bottom-v/max*170;
+ let svg=Timeline.axis(from,to,xx,12,bottom);
+ for(let i=0;i<=4;i++){const value=max*i/4;svg+=line(L,yy(value),W-R,yy(value))+txt(L-7,yy(value)+4,num(value),'text-anchor="end"');}
+ svg+=txt(5,14,'Капитал, ₽','class="p-label"');
+ const series=[['На складе Ozon','stockCapital','#387bd8'],['Полный цикл','totalCapital','#d6a34a']];
+ for(const [name,key,color] of series){svg+='<polyline points="'+r.map(z=>xx(z.day)+','+yy(z[key])).join(' ')+'" fill="none" stroke="'+color+'" stroke-width="2.4"/>';if(r.length===1)svg+='<circle cx="'+xx(r[0].day)+'" cy="'+yy(r[0][key])+'" r="4" fill="'+color+'"/>';}
+ svg+=line(L,yy(m.capital),W-R,yy(m.capital),'#24966c','stroke-dasharray="6 4" stroke-width="2"');
+ chart.setAttribute('viewBox','0 0 '+W+' '+H);chart.innerHTML=svg;chart.dataset.series=JSON.stringify(series.map(([name,key])=>({name,values:[0,...current.rows.map(z=>z[key])]})));chart.dataset.unit=' ₽';Timeline.setup(chart,from,to,L,W-R,12,bottom);
+ const selected=Number(chart.dataset.selected);if(selected>=from&&selected<=to)Timeline.inspect(chart,selected);else{const detail=chart.closest('.p-plot').nextElementSibling;if(detail?.classList.contains('timeline-detail'))detail.remove();}
+ const select=$('capCompare'),old=capChoice,choices=[...(baseline?[['baseline','Зафиксированный исходный план',baseline]]:[]),...(weeklyRef?[['week','До правки недельного графика',weeklyRef]]:[]),...variants.map((v,i)=>['v'+i,v.name,v.orders])];
+ select.replaceChildren(new Option('Без сравнения',''),...choices.map(([id,n])=>new Option(n,id)));
+ if(old==='')select.value='';else if(choices.some(([id])=>id===old))select.value=old;else if(baseline)select.value='baseline';else if(weeklyRef)select.value='week';
+ const chosen=choices.find(([id])=>id===select.value);
+ if(!chosen){$('capComparison').textContent='Зафиксируй исходный план или сохрани вариант в шаге 3, чтобы сравнить доходность на одинаковом спросе и условиях выплат.';return;}
+ const other=F.capitalMetrics(F.simulate(a,chosen[2],true),from,to),o=other[capMode];
+ $('capComparison').innerHTML=tbl([['Средний капитал',rub(o.capital),rub(m.capital)],['Прибыль',rub(other.profit),rub(c.profit)],['Доходность капитала',percent(o.roi),percent(m.roi)],['Обороты',o.turnover==null?'—':num(o.turnover,2),m.turnover==null?'—':num(m.turnover,2)],['Не хватило товара',num(other.lost),num(c.lost)]],['Показатель','Другой календарь','Текущий план']);
+}
+$('capWarehouse').onclick=()=>{capMode='warehouse';capitalPanel();};$('capCycle').onclick=()=>{capMode='cycle';capitalPanel();};
+$('capPeriod').onchange=capitalPanel;$('capDate').onchange=e=>{if(e.target.value){capEnd=clamp(Math.round((Date.parse(e.target.value)-Date.parse(a.startDate))/86400000)+1,1,a.horizon);capitalPanel();}};
+$('capCompare').onchange=()=>{capChoice=$('capCompare').value;capitalPanel();};
+
+function draw(){updateRange();gantt();volume();curve();daily();metrics();capitalPanel();$('pUndo').disabled=$('pCurveReset').disabled=!undo.length;$('pRedo').disabled=!redo.length;}
 function point(svg,e){let p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(svg.getScreenCTM().inverse());}
 function modify(kind,i,old,delta){let o={...old};if(kind==='shift'){delta=clamp(delta,1-old.order,Math.min(365-old.order,730-old.arrival));o.order+=delta;o.arrival+=delta;}else if(kind==='order')o.order=clamp(old.order+delta,1,Math.min(365,old.arrival));else if(kind==='arrival')o.arrival=clamp(old.arrival+delta,old.order,730);else if(kind==='qty')o.qty=clamp(old.qty+delta,1,1e7);return o;}
 let frame=0;function schedule(){if(frame)return;frame=requestAnimationFrame(()=>{frame=0;if(drag?.kind==='curve')orderForm();refresh();});}
@@ -83,9 +121,9 @@ $('pSafety').value=safety;$('pSafety').onchange=e=>{safety=clamp(Math.round(Numb
 $('pCurveReset').onclick=()=>{applyHistory(undo,redo);$('pCurveMessage').textContent='Последнее изменение календаря отменено.';};$('pLock').onchange=curve;$('pCurveFields').onchange=e=>{let i=e.target.dataset.week;if(i!==undefined){if(e.target.validity.valid&&e.target.value!=='')setCurve(+i,e.target.valueAsNumber);else curve();}};
 $('pUndo').onclick=()=>applyHistory(undo,redo);$('pRedo').onclick=()=>applyHistory(redo,undo);$('pBaseline').onclick=()=>{baseline=clone(orders);save();draw();notify('Исходный план зафиксирован.');};
 function variantList(){const el=$('pVariants'),old=el.value;el.innerHTML='<option value="">Выбери вариант</option>'+variants.map((v,i)=>'<option value="'+i+'">'+esc(v.name)+'</option>').join('');if(old!==''&&variants[+old])el.value=old;}
-$('pSave').onclick=()=>{let name=$('pName').value.trim().slice(0,60);if(!name){notify('Введи название варианта.');return;}let i=variants.findIndex(v=>v.name===name);if(i>=0){if(!confirm('Перезаписать вариант?'))return;variants[i]={name,orders:clone(orders)};}else{if(variants.length>=20){notify('Максимум 20 вариантов. Удали ненужный.');return;}variants.push({name,orders:clone(orders)});i=variants.length-1;}save();variantList();$('pVariants').value=i;notify('Календарь сохранён.');};
+$('pSave').onclick=()=>{let name=$('pName').value.trim().slice(0,60);if(!name){notify('Введи название варианта.');return;}let i=variants.findIndex(v=>v.name===name);if(i>=0){if(!confirm('Перезаписать вариант?'))return;variants[i]={name,orders:clone(orders)};}else{if(variants.length>=20){notify('Максимум 20 вариантов. Удали ненужный.');return;}variants.push({name,orders:clone(orders)});i=variants.length-1;}save();variantList();capitalPanel();$('pVariants').value=i;notify('Календарь сохранён.');};
 $('pLoad').onclick=()=>{let v=$('pVariants').value;if(v!==''&&variants[+v])commit(clone(variants[+v].orders),'Вариант загружен.');};
-$('pDelete').onclick=()=>{let v=$('pVariants').value;if(v!==''&&variants[+v]&&confirm('Удалить сохранённый вариант?')){variants.splice(+v,1);save();variantList();notify('Вариант удалён.');}};
+$('pDelete').onclick=()=>{let v=$('pVariants').value;if(v!==''&&variants[+v]&&confirm('Удалить сохранённый вариант?')){variants.splice(+v,1);save();variantList();capitalPanel();notify('Вариант удалён.');}};
 const prevRender=render;render=function(){prevRender();syncHistory();draw();};variantList();draw();
 })();
 

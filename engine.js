@@ -35,13 +35,14 @@ function coverage(a,day,stock){let left=Math.max(0,stock),days=0;for(let d=day+1
 function reserveDemand(a,day,safety){let n=0;for(let d=day+1;d<=Math.min(a.horizon,day+safety);d++)n+=demandAt(a,d);return n;}
 function simulate(a,orders,accelerate=true){
  const cfg=payoutConfig(a,accelerate), u=unit({...a,commission:a.commission-cfg.discount}), H=a.horizon, events=[], rows=[], rejected=[], stock0=a.initialStock, investedStock=stock0*u.cost;
+ let principalPending=0;
  let stock=stock0, transit=0, cash=a.capital-cfg.balance, min=cash, ar=0, profit=0, sold=0, lost=0, fees=0, taxes=0, receipts=0, buys=0, oos=0, pending=[];
  let accepted=0,notBought=0,cycleSum=0,cycleUnits=0,discountSaving=0;const lots=stock0?[{qty:stock0,paid:0}]:[], buyout=Number.isFinite(a.buyout)?a.buyout:100;
  const mode=a.funding==='limited'; const due=new Map(), arrivals=new Map();
  const add=(m,d,x)=>{if(!m.has(d))m.set(d,[]);m.get(d).push(x)};
  const ordinaryDay=d=>cfg.mode==='manual'?Math.ceil(d/a.batchDays)*a.batchDays+a.delay:standardDay(a,d);
  const quote=a.oneoffDay||1, oneoff=cfg.mode==='oneoff'?workday(a,quote+1):null;
- function receive(d){let gross=0,net=0,fee=0,reserve=0;for(const e of due.get(d)||[]){gross+=e.gross;net+=e.gross-e.fee;fee+=e.fee;reserve+=e.tax; ar-=e.gross;} due.delete(d);cash+=net-reserve;receipts+=net;taxes+=reserve;min=Math.min(min,cash);return {net,fee,reserve};}
+ function receive(d){let gross=0,net=0,fee=0,reserve=0;for(const e of due.get(d)||[]){gross+=e.gross;net+=e.gross-e.fee;fee+=e.fee;reserve+=e.tax; ar-=e.gross;principalPending-=e.principal||0;} due.delete(d);cash+=net-reserve;receipts+=net;taxes+=reserve;min=Math.min(min,cash);return {net,fee,reserve};}
  const byDay=new Map();orders.forEach((o,i)=>add(byDay,o.order,{...o,i}));
  for(let d=1;d<=H;d++){
   let received=receive(d), purchased=0, arrived=0;
@@ -74,8 +75,12 @@ function simulate(a,orders,accelerate=true){
     const tax=(u.vat+u.tax)*s*fraction-ts;
     const holdDay=held?Math.max(part.day,reserveDay(a,part.day)):part.day;
     const share=part.gross>0?held/part.gross:0;
-    add(due,part.day,{gross:transferred,fee,tax:tax*(1-share)});
-    if(held)add(due,holdDay,{gross:held,fee:0,tax:tax*share,held:true});
+    // Capital is measured at purchase cost, not the gross receivable.
+    // Allocate principal proportionally across accelerated, ordinary and retained payouts.
+    const principal=s*u.cost*fraction;
+    principalPending+=principal;
+    add(due,part.day,{gross:transferred,fee,tax:tax*(1-share),principal:principal*(1-share)});
+    if(held)add(due,holdDay,{gross:held,fee:0,tax:tax*share,principal:principal*share,held:true});
     dayFee+=fee;taxSaving+=ts;
     if(gross>0)cycleSum+=s*fraction*((1-share)*(part.day-d)+share*(holdDay-d));
    }
@@ -84,10 +89,21 @@ function simulate(a,orders,accelerate=true){
   discountSaving+=s*a.price*cfg.discount/100;
   profit+=s*u.profit-dayFee+taxSaving;fees+=dayFee;ar+=gross;
   const same=receive(d);received.net+=same.net;received.fee+=same.fee;received.reserve+=same.reserve;
-  rows.push({day:d, demand,fulfilled,notBought:fulfilled-s,sold:s,lost:demand-fulfilled,stock,transit,arrived,purchased,receipt:received.net,reserve:received.reserve,paidFee:received.fee,cash,ar,profit,fees,discountSaving});
+  const stockCapital=stock*u.cost, transitCapital=transit*u.cost, payoutCapital=Math.max(0,principalPending), totalCapital=stockCapital+transitCapital+payoutCapital;
+  rows.push({stockCapital,transitCapital,payoutCapital,totalCapital,day:d, demand,fulfilled,notBought:fulfilled-s,sold:s,lost:demand-fulfilled,stock,transit,arrived,purchased,receipt:received.net,reserve:received.reserve,paidFee:received.fee,cash,ar,profit,fees,discountSaving});
  }
  for(const [day,es] of due)for(const e of es)pending.push({day,...e});
  return {u,cfg,discountSaving,minimumBalance:cfg.balance,rows,sold,lost,accepted,notBought,cycleDays:cycleUnits?cycleSum/cycleUnits:null,oos,profit,fees,taxes,receipts,buys,cash,min,ar,stock,transit,investedStock,rejected,pending,needed:Math.max(0,a.capital-min),capitalTotal:a.capital+investedStock};
+}
+// Realised period results; daily closing balances are averaged over actual calendar days.
+function capitalMetrics(sim,from=1,to=sim.rows.length){
+ const rows=sim.rows.filter(r=>r.day>=from&&r.day<=to), days=rows.length;
+ const sum=k=>rows.reduce((n,r)=>n+r[k],0), average=k=>days?sum(k)/days:0;
+ const sold=sum('sold'), cogs=sold*sim.u.cost, profit=days?rows[days-1].profit-(sim.rows[rows[0].day-2]?.profit||0):0;
+ const stock=average('stockCapital'), transit=average('transitCapital'), payout=average('payoutCapital'), total=stock+transit+payout;
+ const calc=(capital,peak)=>({capital,peak,turnover:capital>0?cogs/capital:null,days:cogs>0&&capital>0?days*capital/cogs:null,roi:capital>0?profit/capital*100:null});
+ return {days,sold,cogs,profit,lost:sum('lost'),unitROI:cogs>0?profit/cogs*100:null,stock,transit,payout,total,
+  warehouse:calc(stock,Math.max(0,...rows.map(r=>r.stockCapital))),cycle:calc(total,Math.max(0,...rows.map(r=>r.totalCapital)))};
 }
 function plan(a,qty,interval,lead){const out=[];for(let d=1;d<=a.horizon;d+=interval)out.push({order:d,arrival:d+lead,qty});return out;}
 // Demand-driven replenishment. Each arrival covers demand until the next arrival
@@ -149,7 +165,7 @@ function replanWeeks(existing,weeks,quantities,lead){
  }
  return existing.flatMap((o,j)=>changed.has(j)?changed.get(j):[{...o}]).concat(newOrders);
 }
-const api={unit,simulate,plan,planDemand,replanWeeks,demandAt,growthDemand,coverage,reserveDemand,rates,discounts,payoutConfig,dateLabel,standardDay,workday,paymentDay}; if(typeof module!=='undefined')module.exports=api;else root.Finance=api;
+const api={unit,simulate,capitalMetrics,plan,planDemand,replanWeeks,demandAt,growthDemand,coverage,reserveDemand,rates,discounts,payoutConfig,dateLabel,standardDay,workday,paymentDay}; if(typeof module!=='undefined')module.exports=api;else root.Finance=api;
 })(globalThis);
 
 
