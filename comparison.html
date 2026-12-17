@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Сравнение компаний · Ozon ROI PRO</title>
+<link rel="stylesheet" href="style.css?v=0.10">
+<link rel="stylesheet" href="comparison.css?v=1">
+<script src="comparison.js?v=1" defer></script>
+</head><body><main class="comparison">
+<header><div><div class="eyebrow">OZON / FINANCE LAB · PRO</div><h1>Сравнение компаний</h1><p>Доходность капитала, масштаб и скорость оборота в двух независимых сценариях.</p></div><button id="resetComparison" type="button">Сбросить параметры</button></header>
+<nav class="comparison-nav actions" aria-label="Режим расчёта"><a href="index.html?v=0.10">Быстрый расчёт</a><a href="advanced.html?v=0.10">Календарная модель</a><a href="comparison.html" class="active" aria-current="page">Сравнение компаний</a><a href="help.html?v=0.10">Помощь</a></nav>
+<section id="comparisonInputs" aria-label="Параметры компаний" class="comparison-grid">
+  <article class="company company-a"><h2><span class="company-dot"></span>Компания А</h2><div id="inputsA"></div></article>
+  <article class="company company-b"><h2><span class="company-dot"></span>Компания Б</h2><div id="inputsB"></div></article>
+</section>
+<article class="advanced-card">
+  <details id="advancedDetails"><summary>Расширенные настройки</summary>
+    <p>Дополнительные факторы не нужны для базовой модели. Включай их только если они ещё не учтены в ROI или оборачиваемости.</p>
+    <label class="enable-label"><input type="checkbox" id="advancedEnabled"> Учесть дополнительные факторы</label>
+    <fieldset id="advancedFields" disabled><legend class="sr-only">Дополнительные параметры</legend>
+      <div id="commonAdvanced" class="rate-field"></div>
+      <div class="comparison-grid"><div class="company company-a"><h3>Компания А</h3><div id="advancedA"></div></div><div class="company company-b"><h3>Компания Б</h3><div id="advancedB"></div></div></div>
+    </fieldset>
+  </details>
+</article>
+<section aria-label="Сравнение результатов">
+  <div class="section-heading"><h2>Прибыль и эффективность</h2><div class="segmented" role="group" aria-label="Период результатов"><button data-period="30" type="button">30 дней</button><button data-period="365" type="button">Год</button></div></div>
+  <div id="summaryCards" class="summary-grid"></div>
+  <article class="chart-card"><h2 id="profitChartTitle">Прибыль за год</h2><div id="profitBars"></div><div id="profitInsight" class="insight" aria-live="polite"></div></article>
+  <article><h2>Финансовые показатели</h2><div class="scroll"><table class="comparison-table"><thead><tr><th scope="col">Показатель</th><th scope="col" class="a-text">Компания А</th><th scope="col" class="b-text">Компания Б</th></tr></thead><tbody id="metrics"></tbody></table></div></article>
+  <article class="chart-card"><h2>Прибыль на 1 млн ₽ вложенного капитала</h2><p id="capitalChartPeriod"></p><div id="capitalBars"></div></article>
+</section>
+<section class="comparison-grid">
+  <article><h2>Точки перелома</h2><p>Какой параметр нужен компании Б, чтобы достичь заданной прибыли А?</p>
+    <div class="segmented target-buttons" role="group" aria-label="Целевая прибыль Б"><button type="button" data-target="1">Равенство</button><button type="button" data-target="1.5">1,5×</button><button type="button" data-target="2">2×</button><button type="button" data-target="3">3×</button><button type="button" data-target="5">5×</button></div>
+    <div id="thresholdResults"></div>
+  </article>
+  <article><h2>Эффективность дополнительного капитала</h2><div class="delta-grid" id="deltaMetrics"></div><p class="footnote">Сравнение двух сценариев. Если это один бизнес до и после масштабирования, показатель описывает доходность разницы во вложениях, но не гарантирует её сохранения при росте.</p></article>
+</section>
+<section class="comparison-grid">
+  <article><h2>Анализ чувствительности</h2><p id="sensitivityCaption"></p><div class="scroll"><table class="comparison-table"><thead><tr><th scope="col">Изменение</th><th scope="col" class="a-text">Компания А</th><th scope="col" class="b-text">Компания Б</th></tr></thead><tbody id="sensitivity"></tbody></table></div><p class="footnote">Меняется только один параметр, остальные фиксированы. Срок оборота ограничен минимумом 5 дней.</p></article>
+  <article><h2>Стресс-тест бизнеса</h2><p id="stressCaption"></p><div class="scroll"><table class="comparison-table"><thead><tr><th scope="col">Сценарий</th><th scope="col" class="a-text">Компания А</th><th scope="col" class="b-text">Компания Б</th></tr></thead><tbody id="stressTest"></tbody></table></div><p class="footnote">Отрицательные значения означают убыток.</p></article>
+</section>
+<article id="economicCard" hidden><h2>Экономическая прибыль с учётом стоимости капитала</h2><div class="scroll"><table class="comparison-table"><thead><tr><th scope="col">За год</th><th scope="col" class="a-text">Компания А</th><th scope="col" class="b-text">Компания Б</th></tr></thead><tbody id="economicMetrics"></tbody></table></div><p class="footnote">Стоимость капитала учитывается отдельно и не уменьшает прибыль в основных блоках. Не вычитай её повторно, если она уже включена в ROI.</p></article>
+<article><details><summary>Методика и ограничения</summary><p><strong>ROI товара</strong> — прибыль от реализованного товара / его себестоимость. Введи ROI после всех расходов, которые хочешь учесть в торговой прибыли.</p><p><strong>Период оборота</strong> — среднее время полного цикла возврата рабочего капитала, включая закупку, хранение, продажу и получение денег. Это не только срок продажи на складе Ozon.</p><p>Себестоимость продаж = рабочий капитал × дни периода / дни оборота. Прибыль = себестоимость продаж × ROI − дополнительные постоянные расходы. Доходность капитала = прибыль / весь вложенный капитал × 100%.</p><p>Модель предполагает равномерные продажи, стабильный ROI, постоянный капитал и отсутствие реинвестирования. Год — 365 дней; расходы за 30 дней начисляются пропорционально длительности периода. Срок окупаемости прибылью не означает фактическое высвобождение вложенных денег. Если часть капитала заморожена, её доля вычитается из рабочего капитала, но остаётся в знаменателе доходности; не учитывай её одновременно в сроке оборота.</p><p>Это сценарная модель, а не прогноз спроса или график кассовых разрывов. Для отрицательного результата сохранение капитала предполагает внешнее покрытие убытка.</p></details></article>
+<footer>Все расчёты выполняются в браузере. Настройки сравнения сохранены отдельно от других разделов калькулятора.</footer>
+</main></body></html>
