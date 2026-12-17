@@ -4,11 +4,11 @@
 <meta name="robots" content="noindex,nofollow">
 <title>Сравнение компаний · Ozon ROI PRO</title>
 <link rel="stylesheet" href="style.css?v=0.10">
-<link rel="stylesheet" href="comparison.css?v=2">
-<script src="comparison.js?v=2" defer></script>
+<link rel="stylesheet" href="comparison.css?v=3">
+<script src="comparison.js?v=3" defer></script>
 </head><body><main class="comparison">
-<header><div><div class="eyebrow">OZON / FINANCE LAB · PRO</div><h1>Сравнение компаний</h1><p>Доходность капитала, масштаб и скорость оборота в двух независимых сценариях.</p></div><button id="resetComparison" type="button">Сбросить параметры</button></header>
-<nav class="comparison-nav actions" aria-label="Режим расчёта"><a href="index.html?v=0.10">Быстрый расчёт</a><a href="advanced.html?v=0.10">Календарная модель</a><a href="comparison.html" class="active" aria-current="page">Сравнение компаний</a><a href="help.html?v=0.10">Помощь</a></nav>
+<header><div><div class="eyebrow">OZON / FINANCE LAB · PRO / СРАВНЕНИЕ 1.2</div><h1>Сравнение компаний</h1><p>Доходность капитала, масштаб и скорость оборота в двух независимых сценариях.</p></div><button id="resetComparison" type="button">Сбросить параметры</button></header>
+<nav class="comparison-nav actions" aria-label="Режим расчёта"><a href="index.html?v=0.10">Быстрый расчёт</a><a href="advanced.html?v=0.10">Календарная модель</a><a href="comparison.html?v=3" class="active" aria-current="page">Сравнение компаний</a><a href="help.html?v=0.10">Помощь</a></nav>
 <section id="comparisonInputs" aria-label="Параметры компаний" class="comparison-grid">
   <article class="company company-a"><h2><span class="company-dot"></span>Компания А</h2><div id="inputsA"></div></article>
   <article class="company company-b"><h2><span class="company-dot"></span>Компания Б</h2><div id="inputsB"></div></article>
@@ -17,8 +17,8 @@
   <h2>Ранний возврат денег Ozon</h2>
   <p>Включи услугу для одной или обеих компаний. Обычный срок выплаты должен входить в полный цикл, заданный выше. Срок выплаты заменяется новым, а комиссия удерживается от суммы реализации.</p>
   <div class="comparison-grid payout-grid">
-    <div class="company company-a payout-company"><h3>Компания А</h3><label class="enable-label"><input type="checkbox" id="payoutEnabledA"> Ранний возврат денег</label><div id="payoutSettingsA" hidden><div id="payoutFieldsA"></div><small>Например, на 100 ₽ себестоимости товар реализуется за 200 ₽. Комиссия 1,5% от реализации уменьшит ROI на 3 п. п.</small></div><div id="payoutResultA"></div></div>
-    <div class="company company-b payout-company"><h3>Компания Б</h3><label class="enable-label"><input type="checkbox" id="payoutEnabledB"> Ранний возврат денег</label><div id="payoutSettingsB" hidden><div id="payoutFieldsB"></div><small>Используй сумму реализации, с которой Ozon фактически удерживает комиссию, на 100 ₽ себестоимости.</small></div><div id="payoutResultB"></div></div>
+    <div class="company company-a payout-company"><h3>Компания А</h3><label class="enable-label"><input type="checkbox" id="payoutEnabledA"> Ранний возврат денег</label><div id="payoutSettingsA" hidden><div id="payoutFieldsA"></div><div class="reference-box"><h4>Данные для расчёта комиссии</h4><p>Возьми две суммы по одним и тем же проданным товарам из отчёта за любой период. Можно также указать себестоимость и цену реализации одной единицы. Эти суммы не меняют вложенный капитал и прогноз продаж.</p><div id="referenceFieldsA"></div><p class="reference-summary" id="referenceSummaryA"></p></div></div><div id="payoutResultA"></div></div>
+    <div class="company company-b payout-company"><h3>Компания Б</h3><label class="enable-label"><input type="checkbox" id="payoutEnabledB"> Ранний возврат денег</label><div id="payoutSettingsB" hidden><div id="payoutFieldsB"></div><div class="reference-box"><h4>Данные для расчёта комиссии</h4><p>Возьми две суммы по одним и тем же проданным товарам из отчёта за любой период. Можно также указать себестоимость и цену реализации одной единицы. Эти суммы не меняют вложенный капитал и прогноз продаж.</p><div id="referenceFieldsB"></div><p class="reference-summary" id="referenceSummaryB"></p></div></div><div id="payoutResultB"></div></div>
   </div>
   <p class="footnote">Начальные значения условные, не тариф Ozon. В обычном сроке оставляем минимум 1 день полного цикла на прочие этапы; максимальное сокращение ограничено этим условием. Расчёт одинаково применяется ко всему объёму реализации.</p>
 </article>

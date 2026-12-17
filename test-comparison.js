@@ -64,4 +64,10 @@ for(const advanced of [false,true]){
 near(M.sensitivity(service,365,false)[0],e.cost*.01);
 near(M.sensitivity(service,365,false)[2],1e6*365/38*.37-e.profit);
 near(M.stress(service,365,false)[2],1e6*365/53*.37);
+// Report amounts are independent of total modeled capital / sales volume.
+const fromReport={...service,referenceCost:1000000,referenceRevenue:2000000};
+near(M.calculate(fromReport).profit,e.profit);
+near(M.calculate({...fromReport,referenceCost:500000,referenceRevenue:1000000}).profit,e.profit);
+near(M.calculate({...fromReport,referenceCost:1000000,referenceRevenue:1500000}).roiLoss,2.25);
+near(M.payoutComparison(fromReport).maxFee,p.maxFee);
 console.log('Comparison model: all assertions passed.');

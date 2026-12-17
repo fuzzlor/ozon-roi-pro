@@ -78,3 +78,13 @@ article.company{border-top:3px solid var(--company)}
 .payout-company .comparison-table td:first-child{min-width:135px}
 .payout-company .comparison-table .emphasis{background:var(--company-bg)}
 @media(max-width:520px){.payout-company{padding:10px}.payout-company .param-value input[type=number]{width:75px}}
+
+.reference-box{margin-top:16px;background:#f4f6fa;border:1px solid var(--line);border-radius:8px;padding:12px}
+.reference-box h4{font-size:13px;margin:0 0 5px}
+.reference-box p{font-size:12px;margin:0 0 8px}
+.reference-amount{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0}
+.reference-amount label{font-size:13px;font-weight:650;flex:1}
+.reference-value{display:flex;align-items:center;gap:6px;max-width:48%;color:var(--company);font-weight:650}
+.reference-value input[type=number]{margin:0;width:150px;min-width:0;text-align:right;font-size:15px;font-weight:650}
+p.reference-summary{background:#fff;margin:12px 0 0;padding:8px;border-radius:6px;font-weight:650;color:var(--ink)}
+@media(max-width:520px){.reference-value input[type=number]{width:103px;font-size:13px}}
