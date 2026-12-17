@@ -66,3 +66,15 @@ article.company{border-top:3px solid var(--company)}
 [hidden]{display:none!important}
 @media(max-width:850px){.summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.comparison-grid{grid-template-columns:1fr}}
 @media(max-width:520px){.comparison header button{margin-top:12px}.summary-grid{gap:8px}.comparison article{padding:13px}.comparison-table td,.comparison-table th{padding:7px 5px}.param-head{gap:7px}.param-value input[type=number]{width:85px}.param-head>label{font-size:12px}.delta-grid b{font-size:17px}.comparison-nav{gap:5px}.comparison-nav a{font-size:12px;padding:7px 9px}}
+.payout-grid{margin:0}
+.payout-company{padding:14px;border:1px solid var(--line);border-radius:8px;min-width:0}
+.payout-company h3{margin:0}
+.payout-company .enable-label{margin:9px 0}
+.payout-company .param{margin:12px 0 6px}
+.payout-company .param-head>label{white-space:normal}
+.payout-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.payout-pair>div{background:var(--company-bg);padding:10px;border-radius:8px}
+.payout-pair b{display:block;color:var(--company);font-size:clamp(16px,2vw,20px);margin-top:3px;overflow-wrap:anywhere}
+.payout-company .comparison-table td:first-child{min-width:135px}
+.payout-company .comparison-table .emphasis{background:var(--company-bg)}
+@media(max-width:520px){.payout-company{padding:10px}.payout-company .param-value input[type=number]{width:75px}}

@@ -30,4 +30,38 @@ near(M.sensitivity({...a,days:5},365,false)[2],0);
 near(M.stress({...a,roi:1},365,false)[1],-M.calculate({...a,roi:4}).profit);
 assert.equal(M.thresholds({...a,fixed:1000},b,2,true),null);
 assert.equal(M.calculate({...a,fixed:1000},365,true).payback,null);
+// Early payout: the fee is based on realized revenue, not COGS.
+const service={...a,payoutEnabled:true,payoutNormal:14,payoutFast:1,payoutFee:1.5,realization:200};
+const e=M.calculate(service);
+near(e.effectiveDays,43);near(e.roiLoss,3);near(e.netRoi,37);
+near(e.cost,1e6*365/43);near(e.revenue,e.cost*2);
+near(e.payoutFee,e.revenue*.015);near(e.profit,e.cost*.37);
+const p=M.payoutComparison(service);
+near(p.ordinary.profit,A.profit);near(p.early.profit,e.profit);near(p.delta,e.profit-A.profit);
+near(p.maxFee,40*(1-43/56)/2);
+near(M.payoutComparison({...service,payoutFee:p.maxFee}).delta,0);
+near(M.calculate({...service,payoutEnabled:false}).profit,A.profit);
+near(M.calculate({...service,payoutFee:0}).netRoi,40);
+near(M.calculate({...service,payoutFast:20}).effectiveDays,62);
+near(M.calculate({...service,days:5,payoutNormal:14,payoutFast:0}).effectiveDays,1);
+const loss={...b,payoutEnabled:true,payoutNormal:14,payoutFast:1,payoutFee:10,realization:200};
+assert.ok(M.calculate(loss).profit<0);
+assert.equal(M.thresholds(service,loss,2).capital,null);
+assert.equal(M.thresholds(service,loss,2).days,null);
+assert.ok(M.thresholds(service,loss,2).roi>20);
+const bEarly={...b,payoutEnabled:true,payoutNormal:14,payoutFast:1,payoutFee:1.5,realization:200,fixed:100,frozen:20};
+for(const advanced of [false,true]){
+ for(const target of [1,2,5]){
+  const t=M.thresholds(service,bEarly,target,advanced);
+  near(M.calculate({...bEarly,capital:t.capital/1e6},365,advanced).profit,t.targetProfit);
+  near(M.calculate({...bEarly,roi:t.roi},365,advanced).profit,t.targetProfit);
+  near(M.calculate({...bEarly,roi:t.equalRoi},365,advanced).profit,M.calculate(service,365,advanced).profit);
+  const x=M.calculate(bEarly,365,advanced);
+  // Threshold is the effective cycle (including accelerated payout).
+  near(x.working*365/t.days*x.netRoi/100-x.fixed,t.targetProfit);
+ }
+}
+near(M.sensitivity(service,365,false)[0],e.cost*.01);
+near(M.sensitivity(service,365,false)[2],1e6*365/38*.37-e.profit);
+near(M.stress(service,365,false)[2],1e6*365/53*.37);
 console.log('Comparison model: all assertions passed.');

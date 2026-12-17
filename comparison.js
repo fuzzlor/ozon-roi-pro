@@ -5,12 +5,26 @@ const ComparisonModel = (() => {
   const calculate = (s, days = YEAR, advanced = false, rate = 0) => {
     const capital = s.capital * 1e6;
     const working = capital * (advanced ? 1 - s.frozen / 100 : 1);
-    const cost = working * days / s.days;
-    const tradeProfit = cost * s.roi / 100;
+    // The base cycle already includes the ordinary payout lag.
+    const early = s.payoutEnabled === true;
+    const normalDays = Math.min(Math.max(0, s.payoutNormal || 0), Math.max(0, s.days-1));
+    const fastDays = Math.max(0, s.payoutFast || 0);
+    const savedDays = early ? normalDays-fastDays : 0;
+    const effectiveDays = s.days-savedDays;
+    const realizationRatio = (s.realization || 200)/100;
+    const feeRate = early ? (s.payoutFee || 0) : 0;
+    const roiLoss = feeRate*realizationRatio;
+    const netRoi = s.roi-roiLoss;
+    const cost = working * days / effectiveDays;
+    const revenue = cost*realizationRatio;
+    const payoutFee = revenue*feeRate/100;
+    const grossTradeProfit = cost*s.roi/100;
+    const tradeProfit = grossTradeProfit-payoutFee;
     const fixed = (advanced ? s.fixed * 1000 : 0) * days / MONTH;
     const profit = tradeProfit - fixed;
     const capitalCost = capital * (advanced ? rate / 100 : 0) * days / YEAR;
     return {capital, working, cost, tradeProfit, fixed, profit, capitalCost,
+      early, normalDays, fastDays, savedDays, effectiveDays, revenue, feeRate, roiLoss, netRoi, payoutFee, grossTradeProfit,
       economic:profit-capitalCost, returnRate:profit/capital*100,
       payback:profit>0?capital/profit*days:null};
   };
@@ -23,24 +37,34 @@ const ComparisonModel = (() => {
     const workingShare = bResult.working / bResult.capital;
     return {
       targetProfit,
-      capital:neededTradeProfit/(workingShare*b.roi/100*YEAR/b.days),
-      roi:neededTradeProfit/bResult.cost*100,
-      equalRoi:(aProfit+bResult.fixed)/bResult.cost*100,
-      days:bResult.working*b.roi/100*YEAR/neededTradeProfit
+      capital:bResult.netRoi>0 ? neededTradeProfit/(workingShare*bResult.netRoi/100*YEAR/bResult.effectiveDays) : null,
+      roi:bResult.roiLoss+neededTradeProfit/bResult.cost*100,
+      equalRoi:bResult.roiLoss+(aProfit+bResult.fixed)/bResult.cost*100,
+      days:bResult.netRoi>0 ? bResult.working*bResult.netRoi/100*YEAR/neededTradeProfit : null
     };
   };
   const sensitivity = (s, days, advanced) => {
-    const base=calculate(s,days,advanced).profit;
+    const base=calculate(s,days,advanced);
+    const minDays=base.early?1:5;
+    const faster=base.tradeProfit*base.effectiveDays/Math.max(minDays,base.effectiveDays-5)-base.tradeProfit;
     return [
-      {...s,roi:s.roi+1}, {...s,roi:s.roi+5},
-      {...s,days:Math.max(5,s.days-5)}, {...s,capital:s.capital+1}
-    ].map(x=>calculate(x,days,advanced).profit-base);
+      calculate({...s,roi:s.roi+1},days,advanced).profit-base.profit,
+      calculate({...s,roi:s.roi+5},days,advanced).profit-base.profit,
+      faster,
+      calculate({...s,capital:s.capital+1},days,advanced).profit-base.profit
+    ];
   };
   const stress = (s,days,advanced) => [
     s, {...s,roi:s.roi-5}, {...s,days:s.days+10},
     {...s,roi:s.roi-5,days:s.days+10}
   ].map(x=>calculate(x,days,advanced).profit);
-  return {calculate,thresholds,sensitivity,stress,YEAR,MONTH};
+  const payoutComparison = (s,days=YEAR,advanced=false,rate=0) => {
+    const ordinary=calculate({...s,payoutEnabled:false},days,advanced,rate);
+    const early=calculate({...s,payoutEnabled:true},days,advanced,rate);
+    const maxFee=s.roi*(1-early.effectiveDays/s.days)/((s.realization||200)/100);
+    return {ordinary,early,delta:early.profit-ordinary.profit,maxFee};
+  };
+  return {calculate,thresholds,sensitivity,stress,payoutComparison,YEAR,MONTH};
 })();
 if (typeof module !== 'undefined') module.exports=ComparisonModel;
 if (typeof document !== 'undefined') (() => {
@@ -49,28 +73,37 @@ if (typeof document !== 'undefined') (() => {
   const {YEAR,MONTH} = model;
   const storageKey = 'ozon-roi-pro.company-comparison.v1';
   const defaults = () => ({
-    a:{capital:1,roi:40,days:56,fixed:0,frozen:0},
-    b:{capital:10.5,roi:10,days:41,fixed:0,frozen:0},
+    a:{capital:1,roi:40,days:56,fixed:0,frozen:0,payoutEnabled:false,payoutNormal:14,payoutFast:1,payoutFee:1.5,realization:200},
+    b:{capital:10.5,roi:10,days:41,fixed:0,frozen:0,payoutEnabled:false,payoutNormal:14,payoutFast:1,payoutFee:1.5,realization:200},
     advanced:false,rate:20,period:365,target:2
   });
   const specs = {
     capital:{label:'Вложенный капитал',min:0.5,max:50,step:0.5,unit:'млн ₽'},
-    roi:{label:'ROI реализованного товара',min:1,max:100,step:1,unit:'%'},
-    days:{label:'Период оборачиваемости',min:5,max:180,step:1,unit:'дн.'},
+    roi:{label:'ROI товара до ранней выплаты',min:1,max:100,step:1,unit:'%'},
+    days:{label:'Полный цикл при обычной выплате',min:5,max:180,step:1,unit:'дн.'},
+    payoutNormal:{label:'Обычный срок выплаты после реализации',min:0,max:179,step:1,unit:'дн.'},
+    payoutFast:{label:'Срок ранней выплаты после реализации',min:0,max:180,step:1,unit:'дн.'},
+    payoutFee:{label:'Комиссия от суммы реализации',min:0,max:20,step:0.1,unit:'%'},
+    realization:{label:'Сумма реализации на 100 ₽ себестоимости',min:50,max:1000,step:5,unit:'₽'},
     fixed:{label:'Доп. постоянные расходы за 30 дней',min:0,max:1000,step:10,unit:'тыс. ₽'},
     frozen:{label:'Замороженный капитал',min:0,max:80,step:1,unit:'%'},
     rate:{label:'Стоимость капитала годовых',min:0,max:60,step:1,unit:'%'}
   };
   const normalize = (value,spec,fallback) => {
     if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
-    return Math.max(spec.min,Math.min(spec.max,Math.round((value-spec.min)/spec.step)*spec.step+spec.min));
+    return Math.max(spec.min,Math.min(spec.max,Number((Math.round((value-spec.min)/spec.step)*spec.step+spec.min).toFixed(6))));
   };
   const restore = () => {
     const d=defaults();
     try {
       const o=JSON.parse(localStorage.getItem(storageKey));
       if (!o || typeof o!=='object') return d;
-      for(const side of ['a','b']) for(const k of Object.keys(d[side])) d[side][k]=normalize(o[side]?.[k],specs[k],d[side][k]);
+      for(const side of ['a','b']) {
+        for(const k of Object.keys(d[side])) {
+          d[side][k]=k==='payoutEnabled'?o[side]?.[k]===true:normalize(o[side]?.[k],specs[k],d[side][k]);
+        }
+        d[side].payoutNormal=Math.min(d[side].payoutNormal,d[side].days-1);
+      }
       d.advanced=o.advanced===true;
       d.rate=normalize(o.rate,specs.rate,d.rate);
       if([30,365].includes(o.period)) d.period=o.period;
@@ -88,10 +121,16 @@ if (typeof document !== 'undefined') (() => {
   const set=(id,html)=>{$(id).innerHTML=html;};
   const periodLabel=()=>state.period===YEAR?'год':'30 дней';
   const read=(side,k)=>side?state[side][k]:state[k];
-  function write(side,k,v){if(side)state[side][k]=v;else state[k]=v;}
+  function write(side,k,v){
+    if(side){
+      state[side][k]=v;
+      if(k==='days') state[side].payoutNormal=Math.min(state[side].payoutNormal, v-1);
+    }else state[k]=v;
+  }
+  const limits=(side,k)=>k==='payoutNormal'?{...specs[k],max:state[side].days-1}:specs[k];
   const controls=[];
   function makeControl(container,side,k) {
-    const sp=specs[k],id=(side||'common')+'-'+k, suffix=side?' (компания '+(side==='a'?'А':'Б')+')':'';
+    const sp=limits(side,k),id=(side||'common')+'-'+k, suffix=side?' (компания '+(side==='a'?'А':'Б')+')':'';
     const node=document.createElement('div');
     node.className='param';
     node.innerHTML='<div class="param-head"><label for="'+id+'-number">'+sp.label+'</label><div class="param-value"><input type="number" id="'+id+'-number" aria-label="'+sp.label+suffix+', '+sp.unit+'" min="'+sp.min+'" max="'+sp.max+'" step="'+sp.step+'"><span>'+sp.unit+'</span></div></div>'+
@@ -99,14 +138,17 @@ if (typeof document !== 'undefined') (() => {
     $(container).append(node);
     const number=$(id+'-number'),range=$(id+'-range');
     const sync=()=>{number.value=range.value=read(side,k);};
+    if(k==='payoutNormal') node.dataset.payoutNormal=side;
     controls.push(sync);
     range.addEventListener('input',()=>{write(side,k,Number(range.value));number.value=range.value;update();});
-    number.addEventListener('input',()=>{if(number.value===''||!Number.isFinite(number.valueAsNumber))return;const v=normalize(number.valueAsNumber,sp,read(side,k));write(side,k,v);range.value=v;update();});
+    number.addEventListener('input',()=>{if(number.value===''||!Number.isFinite(number.valueAsNumber))return;const v=normalize(number.valueAsNumber,limits(side,k),read(side,k));write(side,k,v);range.value=v;update();});
     number.addEventListener('change',()=>{sync();update();});
   }
   for(const [side,cap] of [['a','A'],['b','B']]){
     for(const k of ['capital','roi','days'])makeControl('inputs'+cap,side,k);
     $('inputs'+cap).insertAdjacentHTML('beforeend','<div class="annual-turns" id="turns'+cap+'"></div>');
+    for(const k of ['payoutFee','payoutNormal','payoutFast','realization'])makeControl('payoutFields'+cap,side,k);
+    $('payoutEnabled'+cap).addEventListener('change',e=>{state[side].payoutEnabled=e.target.checked;update();});
     for(const k of ['fixed','frozen'])makeControl('advanced'+cap,side,k);
     $('advanced'+cap).insertAdjacentHTML('beforeend','<div class="annual-turns" id="working'+cap+'"></div>');
   }
@@ -134,13 +176,35 @@ if (typeof document !== 'undefined') (() => {
     const reserve=r-t.roi;
     set('thresholdResults','<small>Целевая годовая прибыль компании Б</small><div class="target-profit '+(isReached?'positive':'')+'">'+rub(t.targetProfit)+'</div>'+
       '<div class="scroll"><table class="comparison-table threshold-table"><thead><tr><th>Параметр Б</th><th>Сейчас</th><th>Необходимо</th></tr></thead><tbody>'+
-      row('Капитал',num(state.b.capital)+' млн ₽',num(t.capital/1e6)+' млн ₽',{bClass:b.capital>=t.capital-1e-6?'positive':''})+
-      row('Минимальный ROI',pct(r),pct(t.roi),{bClass:r>=t.roi-1e-9?'positive':''})+
-      row('Макс. срок оборота',num(state.b.days)+' дн.',num(t.days)+' дн.',{bClass:state.b.days<=t.days+1e-9?'positive':''})+
-      '</tbody></table></div><p class="footnote">Каждый порог рассчитан при неизменных остальных параметрах. Это теоретические значения, в том числе за пределами бегунков.</p>'+
+      row('Капитал',num(state.b.capital)+' млн ₽',t.capital===null?'Не достижимо':num(t.capital/1e6)+' млн ₽',{bClass:t.capital!==null&&b.capital>=t.capital-1e-6?'positive':''})+
+      row('Мин. ROI до ранней выплаты',pct(r),pct(t.roi),{bClass:r>=t.roi-1e-9?'positive':''})+
+      row('Макс. фактический цикл',num(b.effectiveDays)+' дн.',t.days===null?'Не достижимо':num(t.days)+' дн.',{bClass:t.days!==null&&b.effectiveDays<=t.days+1e-9?'positive':''})+
+      '</tbody></table></div><p class="footnote">Каждый порог рассчитан при неизменных остальных параметрах. ROI до комиссии, срок — фактический после учёта выплаты. Значения теоретические, в том числе за пределами бегунков.'+(t.capital===null?' При неположительном ROI после комиссии увеличение капитала или ускорение оборота не обеспечивает положительную целевую прибыль.':'')+'</p>'+
       '<div class="roi-scale" aria-hidden="true"><span class="low" style="left:0;width:'+equal+'%"></span><span class="mid" style="left:'+equal+'%;width:'+Math.max(0,goal-equal)+'%"></span><span class="marker" style="left:'+marker+'%"></span></div>'+
       '<div class="roi-legend"><span>Равенство: '+pct(t.equalRoi)+'</span><span>Цель: '+pct(t.roi)+'</span><span>Сейчас: '+pct(r)+'</span></div>'+
       '<p class="insight">'+(reserve>=-1e-9?'Цель достигнута. Запас снижения ROI: '+num(Math.max(0,reserve))+' п. п.':'До цели не хватает '+num(-reserve)+' п. п. ROI при текущих капитале и сроке оборота.')+'</p>');
+  }
+  function renderPayout(side,d,adv,rate) {
+    const cap=side.toUpperCase(),s=state[side],enabled=s.payoutEnabled;
+    $('payoutEnabled'+cap).checked=enabled;
+    $('payoutSettings'+cap).hidden=!enabled;
+    const n=$(side+'-payoutNormal-number'),r=$(''+side+'-payoutNormal-range'),max=s.days-1;
+    if(Number(n.max)!==max){
+      n.max=r.max=max;
+      n.value=r.value=s.payoutNormal;
+      r.parentElement.querySelector('.range-labels span:last-child').textContent=num(max)+' дн.';
+    }
+    const result=model.payoutComparison(s,d,adv,rate),x=result.early,y=result.ordinary;
+    $('payoutResult'+cap).innerHTML=enabled?'<div class="payout-pair"><div><small>Полный цикл</small><b>'+num(s.days)+' → '+num(x.effectiveDays)+' дн.</b></div><div><small>ROI товара</small><b>'+pct(s.roi)+' → '+pct(x.netRoi)+'</b></div></div>'+
+      (x.savedDays<0?'<p class="warning">Срок ранней выплаты больше обычного: цикл удлиняется.</p>':'')+
+      '<div class="scroll"><table class="comparison-table"><tbody>'+
+      '<tr><td>Реализация за '+periodLabel()+'</td><td>'+rub(x.revenue)+'</td></tr>'+
+      '<tr><td>Удержано за раннюю выплату</td><td class="negative">'+rub(x.payoutFee)+'</td></tr>'+
+      '<tr><td>Прибыль без услуги</td><td>'+rub(y.profit)+'</td></tr>'+
+      '<tr><td>Прибыль с услугой</td><td>'+rub(x.profit)+'</td></tr>'+
+      '<tr class="emphasis"><td>Эффект услуги за '+periodLabel()+'</td><td class="'+color(result.delta)+'">'+sign(result.delta)+'</td></tr>'+
+      '<tr><td>Предельная комиссия для равной прибыли</td><td>'+(result.maxFee>=0?pct(result.maxFee):'Нет выгодной ставки')+'</td></tr></tbody></table></div>'+
+      '<p class="footnote">При достаточном спросе и неизменном ROI до комиссии. '+(result.delta>0.005?'Ускорение компенсирует расходы на выплату.':result.delta< -0.005?'Комиссия или задержка снижает прибыль.':'Прибыль не меняется.')+'</p>':'<p class="footnote">Услуга отключена. Используется обычный полный цикл и исходный ROI.</p>';
   }
   function render(){
     const adv=state.advanced, rate=state.rate,d=state.period, label=periodLabel();
@@ -151,7 +215,8 @@ if (typeof document !== 'undefined') (() => {
     $('economicCard').hidden=!adv;
     for(const side of ['a','b']){
       const cap=side.toUpperCase(),s=state[side],result=side==='a'?A:B;
-      $('turns'+cap).textContent=num(YEAR/s.days)+' оборотов в год';
+      $('turns'+cap).textContent=(result.early?'Фактический цикл: '+num(result.effectiveDays)+' дн. · ROI после комиссии: '+pct(result.netRoi)+' · ':'')+num(YEAR/result.effectiveDays)+' оборотов в год';
+      renderPayout(side,d,adv,rate);
       $('working'+cap).textContent='Работающий капитал: '+rub(result.working);
     }
     document.querySelectorAll('[data-period]').forEach(e=>e.setAttribute('aria-pressed',String(Number(e.dataset.period)===d)));
@@ -168,6 +233,12 @@ if (typeof document !== 'undefined') (() => {
     const effective=BP.returnRate>AP.returnRate+1e-9?'Б':AP.returnRate>BP.returnRate+1e-9?'А':null;
     $('profitInsight').textContent=leader+' '+(effective?'По доходности каждого вложенного рубля лидирует компания '+effective+'.':'Доходность вложенного капитала одинакова.');
     set('metrics',[
+      row('Фактический полный цикл',num(A.effectiveDays)+' дн.',num(B.effectiveDays)+' дн.'),
+      row('ROI товара после комиссии ранней выплаты',pct(A.netRoi),pct(B.netRoi)),
+      ...(A.early||B.early?[
+        row('Комиссия ранней выплаты за 30 дней',rub(AM.payoutFee),rub(BM.payoutFee)),
+        row('Комиссия ранней выплаты за год',rub(A.payoutFee),rub(B.payoutFee))
+      ]:[]),
       row('Себестоимость продаж за 30 дней',rub(AM.cost),rub(BM.cost)),
       row('Себестоимость продаж за год',rub(A.cost),rub(B.cost)),
       row('Прибыль за 30 дней',rub(AM.profit),rub(BM.profit),{aClass:color(AM.profit),bClass:color(BM.profit)}),
@@ -189,12 +260,14 @@ if (typeof document !== 'undefined') (() => {
       (delta<=0?'<p class="footnote">Для оценки дополнительных вложений капитал Б должен быть выше капитала А.</p>':''));
     $('sensitivityCaption').textContent='Прирост прибыли за '+label+' при улучшении одного параметра.';
     const SA=model.sensitivity(state.a,d,adv),SB=model.sensitivity(state.b,d,adv);
-    set('sensitivity',['ROI выше на 1 п. п.','ROI выше на 5 п. п.','Оборот быстрее на 5 дней','Капитал больше на 1 млн ₽'].map((l,i)=>row(l,sign(SA[i]),sign(SB[i]),{aClass:color(SA[i]),bClass:color(SB[i])})).join(''));
+    set('sensitivity',['ROI до комиссии выше на 1 п. п.','ROI до комиссии выше на 5 п. п.','Фактический оборот быстрее на 5 дней','Капитал больше на 1 млн ₽'].map((l,i)=>row(l,sign(SA[i]),sign(SB[i]),{aClass:color(SA[i]),bClass:color(SB[i])})).join(''));
     $('stressCaption').textContent='Прибыль за '+label+' при ухудшении условий.';
     const XA=model.stress(state.a,d,adv),XB=model.stress(state.b,d,adv);
-    set('stressTest',['Текущий сценарий','ROI ниже на 5 п. п.','Оборот медленнее на 10 дней','Оба фактора одновременно'].map((l,i)=>row(l,rub(XA[i]),rub(XB[i]),{emphasis:i===0,aClass:color(XA[i]),bClass:color(XB[i])})).join(''));
+    set('stressTest',['Текущий сценарий','ROI до комиссии ниже на 5 п. п.','Оборот медленнее на 10 дней','Оба фактора одновременно'].map((l,i)=>row(l,rub(XA[i]),rub(XB[i]),{emphasis:i===0,aClass:color(XA[i]),bClass:color(XB[i])})).join(''));
     if(adv)set('economicMetrics',[
-      row('Прибыль от торговли',rub(A.tradeProfit),rub(B.tradeProfit)),
+      row('Прибыль от торговли до ранней выплаты',rub(A.grossTradeProfit),rub(B.grossTradeProfit)),
+      row('Комиссия ранней выплаты',rub(A.payoutFee),rub(B.payoutFee)),
+      row('Прибыль от торговли после комиссии',rub(A.tradeProfit),rub(B.tradeProfit)),
       row('Доп. постоянные расходы',rub(A.fixed),rub(B.fixed)),
       row('Прибыль после расходов',rub(A.profit),rub(B.profit)),
       row('Стоимость капитала',rub(A.capitalCost),rub(B.capitalCost)),
